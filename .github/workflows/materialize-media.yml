@@ -29,7 +29,7 @@ jobs:
           assets = json.loads(manifest.read_text())
           Path("img").mkdir(exist_ok=True)
           for name, expected in assets.items():
-              data = base64.b64decode(Path("encoded", name + ".b64").read_text().strip(), validate=True)
+              data = base64.b64decode(__import__("re").sub(r"\s+", "", Path("encoded", name + ".b64").read_text()), validate=True)
               if hashlib.sha256(data).hexdigest() != expected:
                   raise SystemExit("Checksum mismatch: " + name)
               Path("img", name).write_bytes(data)
