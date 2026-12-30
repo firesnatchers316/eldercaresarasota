@@ -1,0 +1,51 @@
+name: Materialize eldercaresarasota media
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/materialize-media.yml"
+      - "encoded/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  materialize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode media
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64, hashlib, json
+          manifest = Path("encoded/manifest.json")
+          if not manifest.exists():
+              print("Nothing to decode")
+              raise SystemExit(0)
+          assets = json.loads(manifest.read_text())
+          Path("img").mkdir(exist_ok=True)
+          for name, expected in assets.items():
+              data = base64.b64decode(Path("encoded", name + ".b64").read_text().strip(), validate=True)
+              if hashlib.sha256(data).hexdigest() != expected:
+                  raise SystemExit("Checksum mismatch: " + name)
+              Path("img", name).write_bytes(data)
+          print("Decoded", len(assets), "media files")
+          PY
+      - name: Commit decoded media
+        run: |
+          set -euo pipefail
+          if [ ! -f encoded/manifest.json ]; then exit 0; fi
+          git rm -r --quiet encoded
+          git add img
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Materialize eldercaresarasota media"
+          for i in 1 2 3; do
+            if git push; then exit 0; fi
+            git pull --rebase origin main
+          done
+          exit 1
