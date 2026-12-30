@@ -782,7 +782,7 @@ body:not(.js) .reveal-img,.reveals-complete .reveal-img{clip-path:none;transitio
 <script>
 window.SW_TRACK = { page: "rosa-family-care", slug: "eldercaresarasota.com" };
 </script>
-<script src="/assets/track.js?v=swtrack3"></script>
+<script src="/assets/track.js?v=swtrack4"></script>
 <script>
 (function(){
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -934,9 +934,27 @@ window.SW_TRACK = { page: "rosa-family-care", slug: "eldercaresarasota.com" };
     }, function(e){ clearTimeout(timer); throw e; });
   }
 
+  var checklistCompleted = false;
+  var checklistLate = function(opts){
+    if (!form || busy || checklistCompleted) return;
+    var f = form.elements;
+    var current = [one(f.name.value), one(f.email.value), one(f.phone.value)];
+    if (JSON.stringify(current) !== opts.entryKey) return;
+    completeChecklist(current[0]);
+  };
+  function completeChecklist(name){
+    if (checklistCompleted) return;
+    checklistCompleted = true;
+    busy = false;
+    form.removeAttribute("aria-busy");
+    status.textContent = "";
+    unlock(name.split(" ")[0], true);
+    track("elder-checklist-lead");
+  }
+  var sendChecklist = null;
   if (form) form.addEventListener("submit", function(e){
     e.preventDefault();
-    if (busy || form.elements.website.value) return;
+    if (busy || checklistCompleted || form.hidden || form.elements.website.value) return;
     var name = one(form.elements.name.value), email = one(form.elements.email.value), phone = one(form.elements.phone.value);
     if (!name || !email) { status.textContent = "Please enter your name and email."; (!name ? form.elements.name : form.elements.email).focus(); return; }
     if (!validEmail(email)) { status.textContent = "Please enter a working email address."; form.elements.email.focus(); return; }
@@ -945,6 +963,7 @@ window.SW_TRACK = { page: "rosa-family-care", slug: "eldercaresarasota.com" };
     busy = true;
     var btn = form.querySelector("button[type=submit]");
     btn.disabled = true; btn.textContent = "Sending\u2026";
+    form.setAttribute("aria-busy", "true");
     var lines = [
       "ROSA ELDER CARE CHECKLIST REQUEST",
       "Tag: rosa-elder-checklist",
@@ -954,19 +973,33 @@ window.SW_TRACK = { page: "rosa-family-care", slug: "eldercaresarasota.com" };
       "Checklist: The Sarasota Family's Elder Care Checklist (PDF)",
       "Source: " + location.host + location.pathname
     ];
-    var timer = new Promise(function(res){ setTimeout(function(){ res({timeout:true}); }, 9000); });
     var request;
     try {
-      if (typeof window.swTalk !== "function") throw new Error("unavailable");
-      var opts = { from: name.slice(0, 50) + " (rosa-elder-checklist)", text: lines.join("\n") };
-      if (isTest()) opts.test = true;
-      request = window.swTalk(opts);
+      if (!sendChecklist) {
+        if (typeof window.swLeadSender !== "function") throw new Error("unavailable");
+        sendChecklist = window.swLeadSender(checklistLate);
+      }
+      request = sendChecklist({
+        from: name.slice(0, 50) + " (rosa-elder-checklist)",
+        text: lines.join("\n"),
+        entryKey: JSON.stringify([name, email, phone])
+      });
     } catch(err){ request = Promise.reject(err); }
-    var finish = function(){
-      unlock(name.split(" ")[0], true);
-      track("elder-checklist-lead");
-    };
-    Promise.race([request, timer]).then(finish, finish);
+    Promise.resolve(request).then(function(r){
+      if (!r || r.ok !== true) throw new Error("send unconfirmed");
+      completeChecklist(name);
+    }).catch(function(){
+      if (checklistCompleted) return;
+      busy = false;
+      form.removeAttribute("aria-busy");
+      btn.disabled = false; btn.textContent = "Try again";
+      status.textContent = "Sorry, we couldn't confirm that your request was sent. Your details are still here. Please try again, or call or text Rosa at ";
+      var contactLink = document.createElement("a");
+      contactLink.href = "tel:+15853621958";
+      contactLink.textContent = "(585) 362-1958";
+      status.appendChild(contactLink);
+      status.appendChild(document.createTextNode("."));
+    });
   });
 
   var inquiry = document.getElementById("inquiryForm");
